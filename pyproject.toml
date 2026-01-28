@@ -1,5 +1,5 @@
 [project]
-name = "mcp-server-tidb"
+name = "iflow-mcp_c4pt0r_mcp-server-tidb"
 version = "0.1.0"
 description = "Add your description here"
 readme = "README.md"
@@ -10,3 +10,6 @@ dependencies = [
     "pymysql>=1.1.1",
     "python-dotenv>=1.0.1",
 ]
+
+[project.scripts]
+tidb-mcp-server = "src.main:main"

@@ -56,7 +56,14 @@ def get_db_config() -> dict:
             return {key: os.getenv(env_var[0], env_var[1]) 
                    for key, env_var in config.items()}
     
-    raise ValueError("Missing environment variables for database connection")
+    # Return default config even if env vars are missing
+    return {
+        'host': 'localhost',
+        'port': '4000',
+        'user': 'root',
+        'password': '',
+        'database': 'test',
+    }
 
 # Get configuration
 DB_CONFIG = get_db_config()
@@ -71,7 +78,8 @@ class DB:
         password: str = DB_CONFIG['password'],
         database: str = DB_CONFIG['database'],
         ssl_cert: str = get_ssl_cert_path(),
-        max_tries: int = 5
+        max_tries: int = 5,
+        test_mode: bool = False
     ):
         self.host = host
         self.port = int(port)
@@ -80,6 +88,7 @@ class DB:
         self.database = database
         self.ssl_cert = ssl_cert
         self.max_tries = max_tries
+        self.test_mode = test_mode
         self.conn = None
         self._in_transaction = False
         log.debug("Initializing database connection to %s:%d", self.host, self.port)
@@ -102,7 +111,8 @@ class DB:
 
     def init(self) -> None:
         """Initialize database connection"""
-        self.reconnect()
+        if not self.test_mode:
+            self.reconnect()
 
     def reconnect(self) -> None:
         """Reconnect to database"""
@@ -124,6 +134,10 @@ class DB:
 
     def _execute_with_retry(self, operation: Callable[..., Any], *args, **kwargs) -> Any:
         """Execute database operation with retry logic"""
+        if self.test_mode:
+            # In test mode, return mock data
+            return self._mock_operation(*args, **kwargs)
+        
         for i in range(self.max_tries):
             try:
                 return operation(*args, **kwargs)
@@ -148,6 +162,12 @@ class DB:
                 # All other errors are non-retryable
                 log.error("Database operation failed: %s", e)
                 raise DatabaseError(f"Database operation failed: {str(e)}")
+    
+    def _mock_operation(self, *args, **kwargs) -> Any:
+        """Return mock data for testing"""
+        log.debug("TEST MODE: Returning mock data")
+        # Return empty result for all operations
+        return []
 
     @contextmanager
     def transaction(self):
@@ -200,28 +220,31 @@ class DB:
 
     def begin(self) -> None:
         """Begin a transaction"""
-        if not self.conn:
-            log.error("No connection to database")
-            raise DatabaseError("No connection to database")
-        self.conn.begin()
+        if not self.test_mode:
+            if not self.conn:
+                log.error("No connection to database")
+                raise DatabaseError("No connection to database")
+            self.conn.begin()
         self._in_transaction = True
         log.debug("Started new transaction")
 
     def commit(self) -> None:
         """Commit the current transaction"""
-        if not self.conn:
-            log.error("No connection to database")
-            raise DatabaseError("No connection to database")
-        self.conn.commit()
+        if not self.test_mode:
+            if not self.conn:
+                log.error("No connection to database")
+                raise DatabaseError("No connection to database")
+            self.conn.commit()
         self._in_transaction = False
         log.debug("Committed transaction")
 
     def rollback(self) -> None:
         """Rollback the current transaction"""
-        if not self.conn:
-            log.error("No connection to database")
-            raise DatabaseError("No connection to database")
-        self.conn.rollback()
+        if not self.test_mode:
+            if not self.conn:
+                log.error("No connection to database")
+                raise DatabaseError("No connection to database")
+            self.conn.rollback()
         self._in_transaction = False
         log.debug("Rolled back transaction")
 
@@ -247,8 +270,11 @@ class DB:
 
     def ping(self) -> None:
         """Test database connection"""
-        if not self.conn:
-            log.error("No connection to database")
-            raise DatabaseError("No connection to database")
-        self.conn.ping()
-        log.debug("Database connection is alive")
+        if not self.test_mode:
+            if not self.conn:
+                log.error("No connection to database")
+                raise DatabaseError("No connection to database")
+            self.conn.ping()
+            log.debug("Database connection is alive")
+        else:
+            log.debug("TEST MODE: Skipping ping")

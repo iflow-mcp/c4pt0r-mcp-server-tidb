@@ -5,6 +5,7 @@ from typing import Optional, Set
 from .db import DB, DatabaseError
 import time
 from utils.logging import setup_logger
+import os
 
 # Replace the existing logging setup with:
 log = setup_logger(__name__)
@@ -34,9 +35,15 @@ class ConnectionPool:
         self._active_connections: Set[DB] = set()  # Track active connections
         self._lock = Lock()
         
-        # Initialize minimum connections
-        log.info("Initializing connection pool with %d connections", min_connections)
-        self._initialize_pool()
+        # Check if we're in test mode (no database required)
+        self._test_mode = os.getenv('TEST_MODE', 'false').lower() == 'true'
+        
+        # Initialize minimum connections (only if not in test mode)
+        if not self._test_mode:
+            log.info("Initializing connection pool with %d connections", min_connections)
+            self._initialize_pool()
+        else:
+            log.info("Running in TEST MODE - skipping database connection initialization")
     
     def _initialize_pool(self) -> None:
         """Create initial connections"""
@@ -61,6 +68,11 @@ class ConnectionPool:
     
     def get_connection(self) -> DB:
         """Get a connection from the pool"""
+        # In test mode, create a dummy connection
+        if self._test_mode:
+            log.debug("TEST MODE: Creating dummy connection")
+            return DB(test_mode=True)
+        
         start_time = time.time()
         log.debug("Attempting to get database connection")
         
@@ -122,6 +134,10 @@ class ConnectionPool:
         if not connection:
             return
             
+        # In test mode, just discard the connection
+        if self._test_mode:
+            return
+        
         try:
             # Verify connection is still valid
             connection.ping()

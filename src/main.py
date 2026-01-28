@@ -157,6 +157,9 @@ def get_tidb_serverless_address(ctx: Context) -> str:
     db : DB = ctx.request_context.lifespan_context.db
     return f"{db.host}:{db.port}"
 
-if __name__ == '__main__':
+def main():
     log.info("Starting tidb serverless mcp server...")
     mcp.run(transport='stdio')
+
+if __name__ == '__main__':
+    main()
